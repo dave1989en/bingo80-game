@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Bingo 80</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#080d14;--panel:#121c29;--red:#c91e2b;--green:#168a45;--gold:#ffd45a;--text:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#1b2b3d,#080d14 65%);font-family:Arial,sans-serif;color:var(--text);padding:14px}
+.wrap{max-width:620px;margin:auto}.top{text-align:center}.top h1{margin:5px 0;font-size:30px;letter-spacing:2px}.round{color:#aebdce;font-size:13px}.timer{font-size:42px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;margin:6px}.status{text-align:center;color:#aebdce;font-size:13px;margin-bottom:14px}
+.panel{background:rgba(18,28,41,.96);border:1px solid #29394d;border-radius:16px;padding:13px;margin:12px 0;box-shadow:0 8px 30px #0005}
+.stats{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#cbd5e1}.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:13px}
+.tile{border:0;border-radius:7px;background:var(--red);color:white;aspect-ratio:1;font-size:clamp(12px,3.7vw,18px);font-weight:800;box-shadow:inset 0 -3px #0003;transition:transform .12s,background .2s}
+.tile.selected{background:#b87911;outline:2px solid #ffe08a}.tile.drawn{background:var(--green);box-shadow:inset 0 -3px #0003}.tile:disabled{opacity:1}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}input{width:100%;padding:13px;border-radius:9px;border:1px solid #40516a;background:#0b1320;color:white;font-size:16px}
+button.action{border:0;border-radius:10px;background:#1976d2;color:white;padding:13px;font-weight:800;font-size:15px}button.action:disabled{opacity:.45}
+.note{font-size:12px;color:#9eacbd;line-height:1.5}.message{min-height:22px;color:var(--gold);font-size:13px;margin-top:10px}.history{font-size:12px;color:#c3cfdd;line-height:1.7;word-break:break-word}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#b8c5d4;margin-top:9px}.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><h1>🎱 BINGO 80</h1><div class="round" id="round">Connecting to game…</div><div class="timer" id="timer">--:--</div><div class="status" id="status">Loading live round</div></header>
+<section class="panel"><div class="stats"><span id="balance">Balance: —</span><span id="selection">Selected: 0/10</span></div>
+<div class="board" id="board"></div><div class="legend"><span><i class="dot" style="background:#c91e2b"></i>Available</span><span><i class="dot" style="background:#b87911"></i>Your selection</span><span><i class="dot" style="background:#168a45"></i>Drawn</span></div>
+<div class="controls"><input id="stake" type="number" min="1" step="1" value="10" placeholder="Virtual stake"><button class="action" id="bet" disabled>Place virtual bet</button></div>
+<div class="note">Choose 2–10 numbers before betting closes. Watching is always free. This is a virtual-points demo, with no real-money payments.</div><div class="message" id="message"></div></section>
+<section class="panel"><b>Latest numbers</b><div id="latest" class="history">Waiting for the draw…</div></section>
+<section class="panel"><b>Recent rounds</b><div id="history" class="history">No history yet.</div></section>
+</main>
+<script>
+const tg=window.Telegram?.WebApp; if(tg){tg.ready();tg.expand();}
+const initData=tg?.initData||"";
+const headers={"Content-Type":"application/json","X-Telegram-Init-Data":initData};
+let selected=new Set(),state=null,me=null,lastRound=null;
+const board=document.getElementById("board");
+for(let n=1;n<=80;n++){const b=document.createElement("button");b.className="tile";b.textContent=n;b.dataset.n=n;b.onclick=()=>{if(!state||state.round.status!=="open"||state.round.betting_seconds<=0)return;if(selected.has(n))selected.delete(n);else if(selected.size<10)selected.add(n);renderBoard();};board.appendChild(b);}
+function say(t){document.getElementById("message").textContent=t;}
+async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{...headers,...opts.headers}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.detail||"Request failed");return d;}
+async function refresh(){try{state=await api("/api/state");if(initData){me=await api("/api/me");document.getElementById("balance").textContent="Balance: "+me.balance+" pts";}else{document.getElementById("balance").textContent="Open this from Telegram to bet";}if(lastRound!==state.round.id){lastRound=state.round.id;selected.clear();say("Round #"+lastRound+" is live.");}render();}catch(e){say(e.message);}}
+function renderBoard(){const drawn=new Set(state?.round.drawn_numbers||[]);for(const el of board.children){const n=Number(el.dataset.n);el.className="tile"+(drawn.has(n)?" drawn":selected.has(n)?" selected":"");el.disabled=!state||state.round.status!=="open"||state.round.betting_seconds<=0;}document.getElementById("selection").textContent="Selected: "+selected.size+"/10";}
+function render(){const r=state.round;document.getElementById("round").textContent="ROUND #"+r.id+" · "+(r.status==="open"?"BETTING OPEN":"DRAW IN PROGRESS");let seconds=r.status==="open"?Math.max(0,Math.ceil(r.ends_at-(Date.now()/1000))):0;document.getElementById("timer").textContent=r.status==="open"?String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0"):("DRAW "+r.drawn_numbers.length+"/20");document.getElementById("status").textContent=r.status==="open"?"Place your virtual bet before the countdown ends.": "The draw is live — you can join and watch at any time.";document.getElementById("latest").textContent=r.drawn_numbers.length?r.drawn_numbers.join("  ·  "):"Waiting for the draw…";document.getElementById("history").innerHTML=state.history.length?state.history.map(x=>`Round #${x.id}: ${x.numbers.join(", ")}`).join("<br>"):"No completed rounds yet.";document.getElementById("bet").disabled=!(r.status==="open"&&seconds>0&&selected.size>=2&&selected.size<=10&&initData&&!me?.bet);if(me?.bet){document.getElementById("bet").textContent="Bet placed";}else{document.getElementById("bet").textContent="Place virtual bet";}renderBoard();}
+document.getElementById("bet").onclick=async()=>{try{const stake=Number(document.getElementById("stake").value);const result=await api("/api/bet",{method:"POST",body:JSON.stringify({numbers:[...selected],stake})});say("Bet accepted for round #"+result.round_id+". Good luck!");selected.clear();await refresh();}catch(e){say(e.message);}};
+refresh();setInterval(refresh,1000);
+</script></body></html>
